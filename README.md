@@ -6,12 +6,13 @@ A single, modern **Express + TypeScript** backend unifying Medimate's authentica
 - **Runtime:** Node.js 22+ / Express + TypeScript on **Vercel Functions (Fluid Compute)**
 - **Database:** **MongoDB Atlas M0** (512 MB permanent free tier)
 - **Avatar Storage:** **Vercel Blob** (Free Hobby store) + static defaults in `public/uploads/`
-- **Primary AI & Multimodal OCR (Images + PDFs):** **Google AI Studio (Gemini API Free Tier)** via `@google/genai`
-- **Automatic AI Fallback:** **Groq Free Tier** via `groq-sdk` (auto-triggers on 429/errors)
+- **Primary AI & Vision OCR:** **Groq Free Tier** (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `qwen/qwen3.8-27b`) via `groq-sdk`
+- **Automatic AI & Vision Fallback:** **OpenRouter Free Tier** (`openrouter/free` auto-router) — plus optional **Google Gemini** (`@google/genai`)
 - **Authoritative Free Clinical APIs:**
   - **NIH RxNav / RxNorm API** — brand-to-generic active ingredient normalization
   - **OpenFDA Drug Labeling API** — official FDA bi-directional drug interaction lookup
   - **NIH NLM Clinical Tables API** — clinical drug autocomplete & live fallback
+- **MongoDB Keep-Alive:** Daily Vercel Schedule (`GET /api/keepalive` at `0 8 * * *` UTC) prevents MongoDB Atlas M0 free tier from auto-pausing.
 
 ## Quick Start (Local Development)
 
@@ -49,8 +50,9 @@ NEXT_PUBLIC_MEDICINE_API_URL=https://<your-backend>.vercel.app
 
 ## API Endpoints
 
-### Health
+### Health & Keep-Alive
 - `GET /`, `GET /health`, `GET /api/test`
+- `GET /api/keepalive` — Daily Vercel Schedule ping to keep MongoDB Atlas M0 active (optionally protected by `CRON_SECRET`)
 
 ### Auth & Users (`/api`)
 - `POST /api/register`

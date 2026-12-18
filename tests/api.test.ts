@@ -69,6 +69,16 @@ describe("Medimate Unified API", () => {
       expect(res.status).toBe(404);
       expect(res.body.Status).toBe("Failed");
     });
+
+    it("GET /api/keepalive rejects unauthorized requests when CRON_SECRET is set", async () => {
+      process.env.CRON_SECRET = "super_secret_cron_token_1234";
+      try {
+        const res = await request(app).get("/api/keepalive");
+        expect(res.status).toBe(401);
+      } finally {
+        delete process.env.CRON_SECRET;
+      }
+    });
   });
 
   describe("Auth & RBAC Security Guards", () => {
