@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import {
   chatEndpoint,
   recommendationsEndpoint,
@@ -14,7 +14,10 @@ import {
 } from "../controllers/medicine.controller";
 import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import { documentUpload } from "../middleware/upload.middleware";
-import { aiRateLimiter } from "../middleware/rateLimit.middleware";
+import {
+  aiRateLimiter,
+  persistentAiRateLimiter,
+} from "../middleware/rateLimit.middleware";
 import { validate } from "../middleware/validate.middleware";
 import {
   autocompleteQuerySchema,
@@ -26,42 +29,57 @@ import {
 
 const router = Router();
 
-// AI Medical Chatbot
+/**
+ * Enforces JWT authentication on all AI endpoints by default to protect API quotas.
+ * Only relaxes to optionalAuth if ALLOW_PUBLIC_AI="true" is explicitly set in env.
+ */
+function aiAuthGuard(req: Request, res: Response, next: NextFunction): void {
+  if (process.env.ALLOW_PUBLIC_AI === "true") {
+    return optionalAuth(req, res, next);
+  }
+  return requireAuth(req, res, next);
+}
+
+// AI Medical Chatbot (JWT required + burst & daily rate limit)
 router.post(
   "/chat",
+  aiAuthGuard,
   aiRateLimiter,
-  optionalAuth,
+  persistentAiRateLimiter,
   validate(chatRequestSchema),
   chatEndpoint
 );
 
-// Multimodal OCR: Prescriptions & Medical Lab Tests
+// Multimodal OCR: Prescriptions & Medical Lab Tests (JWT required + burst & daily rate limit)
 router.post(
   "/extract-prescriptions",
+  aiAuthGuard,
   aiRateLimiter,
-  optionalAuth,
+  persistentAiRateLimiter,
   documentUpload.single("file"),
   extractPrescriptionsEndpoint
 );
 
 router.post(
   "/extract-medical-tests",
+  aiAuthGuard,
   aiRateLimiter,
-  optionalAuth,
+  persistentAiRateLimiter,
   documentUpload.single("file"),
   extractMedicalTestsEndpoint
 );
 
-// Clinical Drug Interaction Checker (RxNorm + OpenFDA + optional AI severity summary)
+// Clinical Drug Interaction Checker (JWT required + burst & daily rate limit)
 router.post(
   "/drug-interactions",
+  aiAuthGuard,
   aiRateLimiter,
-  optionalAuth,
+  persistentAiRateLimiter,
   validate(drugInteractionsRequestSchema),
   drugInteractionsEndpoint
 );
 
-// Medicine Guide & NIH Clinical Tables Autocomplete (mounted at both /medicines and /api/medicines)
+// Medicine Guide & NIH Clinical Tables Autocomplete (public read-only catalog, no AI quota spent)
 router.get(
   "/medicines",
   validate(medicinesQuerySchema, "query"),
@@ -84,11 +102,12 @@ router.get(
   autocompleteMedicinesEndpoint
 );
 
-// Personalized Health Recommendations
+// Personalized Health Recommendations (JWT required + burst & daily rate limit)
 router.post(
   "/recommendations",
-  aiRateLimiter,
   requireAuth,
+  aiRateLimiter,
+  persistentAiRateLimiter,
   validate(recommendationsRequestSchema),
   recommendationsEndpoint
 );

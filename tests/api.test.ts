@@ -7,6 +7,7 @@ process.env.JWT_SECRET = "test_secret_key_that_is_at_least_32_characters_long";
 process.env.GROQ_API_KEY = "test-groq-key";
 process.env.OPENROUTER_API_KEY = "test-openrouter-key";
 process.env.GEMINI_API_KEY = "";
+delete process.env.ALLOW_PUBLIC_AI;
 
 const mockCallGroq = vi.fn();
 const mockCallOpenRouter = vi.fn();
@@ -39,6 +40,12 @@ function makeToken(payload: {
 }) {
   return jwt.sign(payload, process.env.JWT_SECRET!, { expiresIn: "1h" });
 }
+
+const patientToken = makeToken({
+  userId: "507f1f77bcf86cd799439011",
+  email: "patient@example.com",
+  Role: "User",
+});
 
 describe("Medimate Unified API", () => {
   beforeAll(() => {
@@ -99,14 +106,9 @@ describe("Medimate Unified API", () => {
     });
 
     it("blocks non-Admin users from listing all users on GET /api/users", async () => {
-      const userToken = makeToken({
-        userId: "507f1f77bcf86cd799439011",
-        email: "patient@example.com",
-        Role: "User",
-      });
       const res = await request(app)
         .get("/api/users")
-        .set("Authorization", `Bearer ${userToken}`);
+        .set("Authorization", `Bearer ${patientToken}`);
       expect(res.status).toBe(403);
     });
 
@@ -116,15 +118,26 @@ describe("Medimate Unified API", () => {
     });
 
     it("rejects malformed ObjectId on DELETE /api/history/:id", async () => {
-      const userToken = makeToken({
-        userId: "507f1f77bcf86cd799439011",
-        email: "patient@example.com",
-        Role: "User",
-      });
       const res = await request(app)
         .delete("/api/history/not-a-valid-objectid")
-        .set("Authorization", `Bearer ${userToken}`);
+        .set("Authorization", `Bearer ${patientToken}`);
       expect(res.status).toBe(400);
+    });
+
+    it("blocks unauthenticated access to all 4 AI endpoints (/chat, /extract-prescriptions, /extract-medical-tests, /drug-interactions)", async () => {
+      const [chatRes, rxRes, labRes, ddiRes] = await Promise.all([
+        request(app).post("/chat").send({ message: "hello" }),
+        request(app).post("/extract-prescriptions"),
+        request(app).post("/extract-medical-tests"),
+        request(app)
+          .post("/drug-interactions")
+          .send({ primary_drug: "Simvastatin", related_drugs: ["Warfarin"] }),
+      ]);
+
+      expect(chatRes.status).toBe(401);
+      expect(rxRes.status).toBe(401);
+      expect(labRes.status).toBe(401);
+      expect(ddiRes.status).toBe(401);
     });
   });
 
@@ -146,10 +159,13 @@ describe("Medimate Unified API", () => {
         })
       );
 
-      const res = await request(app).post("/chat").send({
-        message: "I have a mild headache since this morning",
-        chat_history: [],
-      });
+      const res = await request(app)
+        .post("/chat")
+        .set("Authorization", `Bearer ${patientToken}`)
+        .send({
+          message: "I have a mild headache since this morning",
+          chat_history: [],
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.is_medical).toBe(true);
@@ -170,9 +186,12 @@ describe("Medimate Unified API", () => {
         })
       );
 
-      const res = await request(app).post("/chat").send({
-        message: "Should I take ibuprofen with food?",
-      });
+      const res = await request(app)
+        .post("/chat")
+        .set("Authorization", `Bearer ${patientToken}`)
+        .send({
+          message: "Should I take ibuprofen with food?",
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.provider).toBe("openrouter");
@@ -182,7 +201,10 @@ describe("Medimate Unified API", () => {
     });
 
     it("POST /chat rejects empty message", async () => {
-      const res = await request(app).post("/chat").send({ message: "   " });
+      const res = await request(app)
+        .post("/chat")
+        .set("Authorization", `Bearer ${patientToken}`)
+        .send({ message: "   " });
       expect(res.status).toBe(400);
       expect(res.body.error).toBeDefined();
     });
@@ -190,7 +212,9 @@ describe("Medimate Unified API", () => {
 
   describe("Multimodal OCR Endpoints", () => {
     it("POST /extract-prescriptions rejects request with no file", async () => {
-      const res = await request(app).post("/extract-prescriptions");
+      const res = await request(app)
+        .post("/extract-prescriptions")
+        .set("Authorization", `Bearer ${patientToken}`);
       expect(res.status).toBe(400);
       expect(res.body.error).toContain("No file uploaded");
     });
@@ -221,6 +245,7 @@ describe("Medimate Unified API", () => {
       const fakePng = Buffer.from("89504e470d0a1a0a", "hex");
       const res = await request(app)
         .post("/extract-prescriptions")
+        .set("Authorization", `Bearer ${patientToken}`)
         .attach("file", fakePng, {
           filename: "rx.png",
           contentType: "image/png",
@@ -257,6 +282,7 @@ describe("Medimate Unified API", () => {
       const fakePdf = Buffer.from("%PDF-1.4 sample");
       const res = await request(app)
         .post("/extract-medical-tests")
+        .set("Authorization", `Bearer ${patientToken}`)
         .attach("file", fakePdf, {
           filename: "cbc.pdf",
           contentType: "application/pdf",
@@ -280,10 +306,13 @@ describe("Medimate Unified API", () => {
 
   describe("Clinical Drug Interactions & Autocomplete Validation", () => {
     it("POST /drug-interactions validates required fields", async () => {
-      const res = await request(app).post("/drug-interactions").send({
-        primary_drug: "Simvastatin",
-        related_drugs: [],
-      });
+      const res = await request(app)
+        .post("/drug-interactions")
+        .set("Authorization", `Bearer ${patientToken}`)
+        .send({
+          primary_drug: "Simvastatin",
+          related_drugs: [],
+        });
       expect(res.status).toBe(400);
     });
 
