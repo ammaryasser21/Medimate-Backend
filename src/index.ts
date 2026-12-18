@@ -1,9 +1,7 @@
-import { createApp } from "./app";
+import app from "./app";
 import { env } from "./config/env";
 import { connectDB } from "./config/db";
 import { logger } from "./utils/logger";
-
-const app = createApp();
 
 // Start HTTP listener only when running locally (Vercel wraps the default export automatically)
 if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
