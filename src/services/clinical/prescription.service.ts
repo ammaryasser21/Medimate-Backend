@@ -1,4 +1,4 @@
-import { generateJsonWithFallback } from "../ai/ai.provider";
+import { AiProviderName, generateJsonWithFallback } from "../ai/ai.provider";
 import { IMedicineEntry } from "../../models/history.model";
 
 interface RawPrescriptionResponse {
@@ -30,7 +30,7 @@ function normalizeStringArray(value: unknown): string[] {
 export async function extractPrescriptionFromDocument(
   fileBuffer: Buffer,
   mimeType: string
-): Promise<{ prescriptions: IMedicineEntry[]; provider: "gemini" | "groq" }> {
+): Promise<{ prescriptions: IMedicineEntry[]; provider: AiProviderName }> {
   const systemInstruction = `You are a clinical pharmacy OCR and prescription extraction specialist.
 Carefully read the attached prescription image or PDF (including handwritten prescriptions).
 Return ONLY valid JSON matching this exact object structure:

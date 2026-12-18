@@ -220,7 +220,10 @@ export async function checkDrugInteractions(
   const withInteractions = entries.filter((e) => e.has_interactions);
   const aiStatus = getAiProvidersStatus();
 
-  if (withInteractions.length > 0 && (aiStatus.gemini || aiStatus.groq)) {
+  if (
+    withInteractions.length > 0 &&
+    (aiStatus.groq || aiStatus.openrouter || aiStatus.gemini)
+  ) {
     try {
       const prompt = `You are a clinical pharmacology assistant. Based strictly on the official FDA drug label excerpts below for primary drug "${primaryNorm.original}" (${primaryNorm.normalizedName}), classify the severity ("major", "moderate", or "minor") and write a concise 1-2 sentence patient-friendly clinical summary for each interacting drug.
 

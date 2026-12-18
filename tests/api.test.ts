@@ -4,20 +4,27 @@ import jwt from "jsonwebtoken";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test_secret_key_that_is_at_least_32_characters_long";
-process.env.GEMINI_API_KEY = "test-gemini-key";
 process.env.GROQ_API_KEY = "test-groq-key";
+process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+process.env.GEMINI_API_KEY = "";
 
-const mockCallGemini = vi.fn();
 const mockCallGroq = vi.fn();
-
-vi.mock("../src/services/ai/gemini.client", () => ({
-  isGeminiConfigured: () => Boolean(process.env.GEMINI_API_KEY),
-  callGemini: (...args: unknown[]) => mockCallGemini(...args),
-}));
+const mockCallOpenRouter = vi.fn();
+const mockCallGemini = vi.fn();
 
 vi.mock("../src/services/ai/groq.client", () => ({
   isGroqConfigured: () => Boolean(process.env.GROQ_API_KEY),
   callGroq: (...args: unknown[]) => mockCallGroq(...args),
+}));
+
+vi.mock("../src/services/ai/openrouter.client", () => ({
+  isOpenRouterConfigured: () => Boolean(process.env.OPENROUTER_API_KEY),
+  callOpenRouter: (...args: unknown[]) => mockCallOpenRouter(...args),
+}));
+
+vi.mock("../src/services/ai/gemini.client", () => ({
+  isGeminiConfigured: () => Boolean(process.env.GEMINI_API_KEY),
+  callGemini: (...args: unknown[]) => mockCallGemini(...args),
 }));
 
 import { createApp } from "../src/app";
@@ -44,7 +51,11 @@ describe("Medimate Unified API", () => {
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("ok");
       expect(res.body.service).toBe("medimate-api");
-      expect(res.body.aiProviders).toEqual({ gemini: true, groq: true });
+      expect(res.body.aiProviders).toEqual({
+        groq: true,
+        openrouter: true,
+        gemini: false,
+      });
     });
 
     it("GET /api/test matches legacy health contract", async () => {
@@ -115,8 +126,8 @@ describe("Medimate Unified API", () => {
       expect(parsed).toEqual({ ok: true });
     });
 
-    it("POST /chat uses Gemini primary when healthy", async () => {
-      mockCallGemini.mockResolvedValueOnce(
+    it("POST /chat uses Groq primary when healthy", async () => {
+      mockCallGroq.mockResolvedValueOnce(
         JSON.stringify({
           is_medical: true,
           category: "diagnosis",
@@ -132,15 +143,15 @@ describe("Medimate Unified API", () => {
 
       expect(res.status).toBe(200);
       expect(res.body.is_medical).toBe(true);
-      expect(res.body.provider).toBe("gemini");
+      expect(res.body.provider).toBe("groq");
       expect(res.body.disclaimer).toBeDefined();
-      expect(mockCallGemini).toHaveBeenCalledTimes(1);
-      expect(mockCallGroq).not.toHaveBeenCalled();
+      expect(mockCallGroq).toHaveBeenCalledTimes(1);
+      expect(mockCallOpenRouter).not.toHaveBeenCalled();
     });
 
-    it("POST /chat automatically falls back to Groq when Gemini returns 429", async () => {
-      mockCallGemini.mockRejectedValueOnce(new Error("429 Quota exceeded"));
-      mockCallGroq.mockResolvedValueOnce(
+    it("POST /chat automatically falls back to OpenRouter when Groq returns 429", async () => {
+      mockCallGroq.mockRejectedValueOnce(new Error("429 Quota exceeded"));
+      mockCallOpenRouter.mockResolvedValueOnce(
         JSON.stringify({
           is_medical: true,
           category: "medication",
@@ -154,10 +165,10 @@ describe("Medimate Unified API", () => {
       });
 
       expect(res.status).toBe(200);
-      expect(res.body.provider).toBe("groq");
+      expect(res.body.provider).toBe("openrouter");
       expect(res.body.category).toBe("medication");
-      expect(mockCallGemini).toHaveBeenCalledTimes(1);
       expect(mockCallGroq).toHaveBeenCalledTimes(1);
+      expect(mockCallOpenRouter).toHaveBeenCalledTimes(1);
     });
 
     it("POST /chat rejects empty message", async () => {
@@ -175,7 +186,7 @@ describe("Medimate Unified API", () => {
     });
 
     it("POST /extract-prescriptions extracts structured medications from uploaded image", async () => {
-      mockCallGemini.mockResolvedValueOnce(
+      mockCallGroq.mockResolvedValueOnce(
         JSON.stringify({
           prescriptions: [
             {
@@ -208,11 +219,11 @@ describe("Medimate Unified API", () => {
       expect(res.status).toBe(200);
       expect(res.body.prescriptions).toHaveLength(1);
       expect(res.body.prescriptions[0].name).toBe("Amoxicillin");
-      expect(res.body.provider).toBe("gemini");
+      expect(res.body.provider).toBe("groq");
     });
 
     it("POST /extract-medical-tests computes critical flag, category, and percentile", async () => {
-      mockCallGemini.mockResolvedValueOnce(
+      mockCallGroq.mockResolvedValueOnce(
         JSON.stringify({
           medical_tests: [
             {

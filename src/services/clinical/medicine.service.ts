@@ -1,6 +1,7 @@
 import { MedicineCatalog } from "../../models/medicine.model";
 import { connectDB } from "../../config/db";
 import { searchClinicalDrugs } from "./clinicalTables.service";
+import { logger } from "../../utils/logger";
 
 export interface MedicineGuideQuery {
   page: number;
@@ -67,9 +68,33 @@ function escapeRegex(value: string): string {
 export async function queryMedicinesCatalog(
   params: MedicineGuideQuery
 ): Promise<MedicineGuideResponse> {
-  await connectDB();
-
   const { page, limit, search, classes, uses } = params;
+
+  try {
+    await connectDB();
+  } catch (err) {
+    logger.warn("MongoDB unavailable for /medicines; falling back to NIH Clinical Tables", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    const nlmMatches = await searchClinicalDrugs(search || "a", limit);
+    return {
+      medicines: nlmMatches.map((item, idx) => ({
+        id: idx + 1,
+        NAME: item.name,
+        CLASS: ["Clinical Drug (NIH RxTerms)"],
+        Uses:
+          item.strengths && item.strengths.length > 0
+            ? [`Available forms: ${item.strengths.join(", ")}`]
+            : ["Consult prescribing information"],
+        SIDEEFFECT: ["Refer to official FDA label or pharmacist guidance"],
+      })),
+      totalPages: nlmMatches.length > 0 ? 1 : 0,
+      totalItems: nlmMatches.length,
+      classes: [],
+      uses: [],
+    };
+  }
+
   const selectedClasses = classes
     .split(",")
     .map((c) => c.trim())

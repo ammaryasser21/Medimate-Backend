@@ -1,4 +1,4 @@
-import { generateJsonWithFallback } from "../ai/ai.provider";
+import { AiProviderName, generateJsonWithFallback } from "../ai/ai.provider";
 import { History, ITestEntry } from "../../models/history.model";
 import { isDbConnected } from "../../config/db";
 
@@ -112,7 +112,7 @@ export async function extractMedicalTestsFromDocument(
   fileBuffer: Buffer,
   mimeType: string,
   userId?: string
-): Promise<{ medical_tests: ITestEntry[]; provider: "gemini" | "groq" }> {
+): Promise<{ medical_tests: ITestEntry[]; provider: AiProviderName }> {
   const systemInstruction = `You are a clinical laboratory report OCR and interpretation assistant.
 Read the attached medical lab report image or PDF carefully and extract EVERY biomarker/test result AND a concise 2-sentence plain-English patient-friendly interpretation for each test in ONE single JSON response.
 

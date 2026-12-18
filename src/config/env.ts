@@ -26,14 +26,7 @@ const envSchema = z.object({
   JWT_SECRET: optionalString(),
   JWT_EXPIRES_IN: z.preprocess(emptyToUndefined, z.string().default("1d")),
 
-  // Primary AI: Google AI Studio (Gemini)
-  GEMINI_API_KEY: optionalString(),
-  GEMINI_MODEL: z.preprocess(
-    emptyToUndefined,
-    z.string().default("gemini-2.5-flash")
-  ),
-
-  // Fallback AI: Groq
+  // Primary Free AI: Groq (Fast chat + Vision OCR, no credit card)
   GROQ_API_KEY: optionalString(),
   GROQ_CHAT_MODEL: z.preprocess(
     emptyToUndefined,
@@ -41,7 +34,21 @@ const envSchema = z.object({
   ),
   GROQ_VISION_MODEL: z.preprocess(
     emptyToUndefined,
-    z.string().default("meta-llama/llama-4-scout-17b-16e-instruct")
+    z.string().default("qwen/qwen3.8-27b")
+  ),
+
+  // Secondary Free AI: OpenRouter (`openrouter/free` auto-routes free chat & vision models)
+  OPENROUTER_API_KEY: optionalString(),
+  OPENROUTER_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().default("openrouter/free")
+  ),
+
+  // Optional Third Fallback: Google AI Studio (Gemini)
+  GEMINI_API_KEY: optionalString(),
+  GEMINI_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().default("gemini-3.8-flash")
   ),
 
   // Optional Free OpenFDA key (upgrades free limit from 1k/day to 120k/day)
@@ -62,13 +69,13 @@ const data = parsed.success
       MONGO_URL: process.env.MONGO_URL,
       JWT_SECRET: process.env.JWT_SECRET,
       JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "1d",
-      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-      GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       GROQ_API_KEY: process.env.GROQ_API_KEY,
       GROQ_CHAT_MODEL: process.env.GROQ_CHAT_MODEL || "llama-3.3-70b-versatile",
-      GROQ_VISION_MODEL:
-        process.env.GROQ_VISION_MODEL ||
-        "meta-llama/llama-4-scout-17b-16e-instruct",
+      GROQ_VISION_MODEL: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
+      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+      OPENROUTER_MODEL: process.env.OPENROUTER_MODEL || "openrouter/free",
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.8-flash",
       OPENFDA_API_KEY: process.env.OPENFDA_API_KEY,
       BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
     };

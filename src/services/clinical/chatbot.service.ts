@@ -1,4 +1,4 @@
-import { generateJsonWithFallback } from "../ai/ai.provider";
+import { AiProviderName, generateJsonWithFallback } from "../ai/ai.provider";
 import { History } from "../../models/history.model";
 import { isDbConnected } from "../../config/db";
 
@@ -13,7 +13,7 @@ export interface MedicalChatResponse {
   category: "general" | "diagnosis" | "medication" | "lifestyle";
   urgency: "low" | "moderate" | "urgent";
   disclaimer?: string;
-  provider: "gemini" | "groq";
+  provider: AiProviderName;
 }
 
 interface RawChatJson {

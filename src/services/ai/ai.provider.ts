@@ -1,7 +1,10 @@
-import { callGemini, isGeminiConfigured } from "./gemini.client";
 import { callGroq, isGroqConfigured } from "./groq.client";
+import { callOpenRouter, isOpenRouterConfigured } from "./openrouter.client";
+import { callGemini, isGeminiConfigured } from "./gemini.client";
 import { AppError } from "../../utils/AppError";
 import { logger } from "../../utils/logger";
+
+export type AiProviderName = "groq" | "openrouter" | "gemini";
 
 export interface AiRequestOptions {
   prompt: string;
@@ -16,13 +19,14 @@ export interface AiRequestOptions {
 
 export interface AiResult<T = string> {
   data: T;
-  provider: "gemini" | "groq";
+  provider: AiProviderName;
 }
 
 export function getAiProvidersStatus() {
   return {
-    gemini: isGeminiConfigured(),
     groq: isGroqConfigured(),
+    openrouter: isOpenRouterConfigured(),
+    gemini: isGeminiConfigured(),
   };
 }
 
@@ -47,44 +51,48 @@ export function parseAiJson<T>(rawText: string): T {
 }
 
 /**
- * Generates text/JSON using Gemini as primary and automatically falls back to Groq
- * if Gemini fails (e.g., 429 rate limit, 503 overload, or missing API key).
+ * Multi-provider free AI router:
+ * 1. Groq (primary — fastest free tier for chat + Qwen Vision OCR)
+ * 2. OpenRouter (`openrouter/free` — auto-routes across active free text & vision models)
+ * 3. Gemini (optional third fallback if a valid Google AI Studio key is provided)
  */
 export async function generateWithFallback(
   options: AiRequestOptions
 ): Promise<AiResult<string>> {
   const errors: string[] = [];
 
-  if (isGeminiConfigured()) {
+  const providers: Array<{
+    name: AiProviderName;
+    enabled: () => boolean;
+    call: (opts: AiRequestOptions) => Promise<string>;
+  }> = [
+    { name: "groq", enabled: isGroqConfigured, call: callGroq },
+    { name: "openrouter", enabled: isOpenRouterConfigured, call: callOpenRouter },
+    { name: "gemini", enabled: isGeminiConfigured, call: callGemini },
+  ];
+
+  for (const provider of providers) {
+    if (!provider.enabled()) continue;
     try {
-      const text = await callGemini(options);
-      return { data: text, provider: "gemini" };
+      const text = await provider.call(options);
+      return { data: text, provider: provider.name };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      errors.push(`gemini: ${msg}`);
-      logger.warn("Primary AI provider (Gemini) failed; attempting Groq fallback", {
+      errors.push(`${provider.name}: ${msg}`);
+      logger.warn(`AI provider (${provider.name}) failed; trying next fallback`, {
         error: msg,
       });
-    }
-  }
-
-  if (isGroqConfigured()) {
-    try {
-      const text = await callGroq(options);
-      return { data: text, provider: "groq" };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      errors.push(`groq: ${msg}`);
-      logger.error("Fallback AI provider (Groq) also failed", { error: msg });
     }
   }
 
   if (errors.length === 0) {
     throw AppError.create(
       503,
-      "No AI provider configured. Set GEMINI_API_KEY and/or GROQ_API_KEY."
+      "No AI provider configured. Set GROQ_API_KEY and/or OPENROUTER_API_KEY."
     );
   }
+
+  logger.error("All configured AI providers failed", { errors });
 
   throw AppError.create(
     503,

@@ -1,4 +1,4 @@
-import { generateJsonWithFallback } from "../ai/ai.provider";
+import { AiProviderName, generateJsonWithFallback } from "../ai/ai.provider";
 import { History } from "../../models/history.model";
 import { connectDB } from "../../config/db";
 
@@ -20,7 +20,7 @@ export interface HealthRecommendationsResponse {
   }>;
   followUpSuggestions: string[];
   disclaimer: string;
-  provider: "gemini" | "groq";
+  provider: AiProviderName;
 }
 
 export async function generateHealthRecommendations(
