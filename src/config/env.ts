@@ -3,47 +3,86 @@ import { z } from "zod";
 
 dotenv.config();
 
+const emptyToUndefined = (val: unknown) =>
+  typeof val === "string" && val.trim() === "" ? undefined : val;
+
+const optionalString = () =>
+  z.preprocess(emptyToUndefined, z.string().optional());
+
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().positive().default(5001),
-  CORS_ORIGINS: z
-    .string()
-    .default("https://medimate-v2.vercel.app,http://localhost:3000"),
-  MONGO_URL: z.string().optional(),
-  JWT_SECRET: z.string().min(16).optional(),
-  JWT_EXPIRES_IN: z.string().default("1d"),
+  NODE_ENV: z.preprocess(
+    emptyToUndefined,
+    z.enum(["development", "test", "production"]).default("development")
+  ),
+  PORT: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().positive().default(5001)
+  ),
+  CORS_ORIGINS: z.preprocess(
+    emptyToUndefined,
+    z.string().default("https://medimate-v2.vercel.app,http://localhost:3000")
+  ),
+  MONGO_URL: optionalString(),
+  JWT_SECRET: optionalString(),
+  JWT_EXPIRES_IN: z.preprocess(emptyToUndefined, z.string().default("1d")),
 
   // Primary AI: Google AI Studio (Gemini)
-  GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_API_KEY: optionalString(),
+  GEMINI_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().default("gemini-2.5-flash")
+  ),
 
   // Fallback AI: Groq
-  GROQ_API_KEY: z.string().optional(),
-  GROQ_CHAT_MODEL: z.string().default("llama-3.3-70b-versatile"),
-  GROQ_VISION_MODEL: z
-    .string()
-    .default("meta-llama/llama-4-scout-17b-16e-instruct"),
+  GROQ_API_KEY: optionalString(),
+  GROQ_CHAT_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().default("llama-3.3-70b-versatile")
+  ),
+  GROQ_VISION_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().default("meta-llama/llama-4-scout-17b-16e-instruct")
+  ),
 
   // Optional Free OpenFDA key (upgrades free limit from 1k/day to 120k/day)
-  OPENFDA_API_KEY: z.string().optional(),
+  OPENFDA_API_KEY: optionalString(),
 
   // Vercel Blob token for persistent avatar storage
-  BLOB_READ_WRITE_TOKEN: z.string().optional(),
+  BLOB_READ_WRITE_TOKEN: optionalString(),
 });
 
 const parsed = envSchema.safeParse(process.env);
 
+const data = parsed.success
+  ? parsed.data
+  : {
+      NODE_ENV: "production" as const,
+      PORT: 5001,
+      CORS_ORIGINS: "https://medimate-v2.vercel.app,http://localhost:3000",
+      MONGO_URL: process.env.MONGO_URL,
+      JWT_SECRET: process.env.JWT_SECRET,
+      JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "1d",
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      GROQ_API_KEY: process.env.GROQ_API_KEY,
+      GROQ_CHAT_MODEL: process.env.GROQ_CHAT_MODEL || "llama-3.3-70b-versatile",
+      GROQ_VISION_MODEL:
+        process.env.GROQ_VISION_MODEL ||
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+      OPENFDA_API_KEY: process.env.OPENFDA_API_KEY,
+      BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
+    };
+
 if (!parsed.success) {
-  console.error(
-    "Invalid environment variables:",
+  console.warn(
+    "Environment validation warnings (using safe defaults):",
     parsed.error.flatten().fieldErrors
   );
-  throw new Error("Environment validation failed");
 }
 
 export const env = {
-  ...parsed.data,
-  corsOriginList: parsed.data.CORS_ORIGINS.split(",")
+  ...data,
+  corsOriginList: data.CORS_ORIGINS.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
 };

@@ -1,5 +1,4 @@
 import Groq from "groq-sdk";
-import pdfParse from "pdf-parse";
 import { env } from "../../config/env";
 
 export interface GroqGenerateOptions {
@@ -25,8 +24,12 @@ export async function callGroq(options: GroqGenerateOptions): Promise<string> {
 
   const groq = new Groq({ apiKey });
 
-  // Handle PDF fallback by extracting embedded text via pdf-parse, then sending to chat model
+  // Handle PDF fallback by extracting embedded text via lazy-loaded pdf-parse, then sending to chat model
   if (options.file && options.file.mimeType === "application/pdf") {
+    const pdfParseModule = await import("pdf-parse");
+    const pdfParse =
+      (pdfParseModule as unknown as { default?: (buf: Buffer) => Promise<{ text?: string }> }).default ??
+      (pdfParseModule as unknown as (buf: Buffer) => Promise<{ text?: string }>);
     const parsedPdf = await pdfParse(options.file.buffer);
     const extractedText = parsedPdf.text?.trim();
     if (!extractedText) {
